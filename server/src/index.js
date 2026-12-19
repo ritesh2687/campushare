@@ -4,6 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import connectDB from './config/db.js';
+import { isOriginAllowed } from './config/origins.js';
 import { requireCsrfHeader } from './middlewares/csrf.middleware.js';
 import { apiLimiter } from './middlewares/rateLimit.middleware.js';
 import './models/InterviewSession.js';
@@ -23,15 +24,25 @@ app.set('trust proxy', 1);
 app.use(helmet());
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin(origin, callback) {
+      if (isOriginAllowed(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'));
+    },
     credentials: true,
     allowedHeaders: ['Content-Type', 'X-Requested-With'],
   })
 );
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
-app.use('/api', apiLimiter);
-app.use('/api', requireCsrfHeader);
+
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'CampusHire AI API is running',
+  });
+});
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({
@@ -39,6 +50,19 @@ app.get('/api/health', (req, res) => {
     message: 'CampusHire API is healthy',
   });
 });
+
+// Ensure MongoDB is connected on each serverless invocation before hitting DB routes
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.use('/api', apiLimiter);
+app.use('/api', requireCsrfHeader);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/jobs', jobRoutes);
@@ -76,9 +100,13 @@ app.use((err, req, res, next) => {
 
 const port = Number(process.env.PORT) || 5000;
 
-connectDB().then(() => {
-  app.listen(port, () => {
-    console.log(`Server listening on port ${port}`);
-    console.log('Mongo URI loaded:', Boolean(process.env.MONGO_URI));
+if (!process.env.VERCEL) {
+  connectDB().then(() => {
+    app.listen(port, () => {
+      console.log(`Server listening on port ${port}`);
+      console.log('Mongo URI loaded:', Boolean(process.env.MONGO_URI));
+    });
   });
-});
+}
+
+export default app;

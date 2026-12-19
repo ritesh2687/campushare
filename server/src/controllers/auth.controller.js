@@ -17,14 +17,40 @@ const LOCK_DURATION_MS = 15 * 60 * 1000;
 const DUMMY_BCRYPT_HASH =
   '$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
 
+function isProductionEnv() {
+  return process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+}
+
 function getCookieOptions(maxAge = SEVEN_DAYS_MS, path = '/') {
+  const isProd = isProductionEnv();
   return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
     maxAge,
     path,
   };
+}
+
+function getOAuthUrls() {
+  const isProd = isProductionEnv();
+  const defaultClient = isProd
+    ? 'https://client-nine-nu-73.vercel.app'
+    : 'http://localhost:5173';
+  const defaultServer = isProd
+    ? 'https://campushare-ruddy.vercel.app'
+    : 'http://localhost:5000';
+
+  const clientUrl = (
+    process.env.CLIENT_URL?.split(',')[0] || defaultClient
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const serverUrl = (process.env.SERVER_URL || defaultServer)
+    .trim()
+    .replace(/\/+$/, '');
+
+  return { clientUrl, serverUrl };
 }
 
 function signAccessToken(user) {
@@ -226,8 +252,7 @@ export function getAuthProviders(req, res) {
  * Initiates Google OAuth 2.0 Authorization Code flow with PKCE (S256) and CSRF state cookie.
  */
 export function googleAuthStart(req, res) {
-  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
-  const serverUrl = process.env.SERVER_URL || 'http://localhost:5000';
+  const { clientUrl, serverUrl } = getOAuthUrls();
   const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
 
@@ -271,8 +296,7 @@ export function googleAuthStart(req, res) {
  * - Issues HttpOnly HS256 JWT cookie and redirects strictly to CLIENT_URL
  */
 export async function googleAuthCallback(req, res) {
-  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
-  const serverUrl = process.env.SERVER_URL || 'http://localhost:5000';
+  const { clientUrl, serverUrl } = getOAuthUrls();
   const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
 

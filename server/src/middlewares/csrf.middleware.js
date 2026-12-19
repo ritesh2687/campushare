@@ -1,3 +1,5 @@
+import { isOriginAllowed } from '../config/origins.js';
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
@@ -18,8 +20,7 @@ export function requireCsrfHeader(req, res, next) {
   }
 
   const origin = req.get('Origin');
-  const allowedOrigin = process.env.CLIENT_URL;
-  if (origin && allowedOrigin && origin !== allowedOrigin) {
+  if (origin && !isOriginAllowed(origin)) {
     return res.status(403).json({
       success: false,
       message: 'CSRF validation failed: origin mismatch.',
